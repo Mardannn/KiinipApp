@@ -1,0 +1,187 @@
+.quiz-screen {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: var(--bg);
+  padding: 40px 20px 110px;
+}
+.quiz-header {
+  width: 100%;
+  max-width: 620px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.quiz-back {
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 20px;
+  cursor: pointer;
+  visibility: hidden;
+}
+.quiz-back.visible { visibility: visible; }
+.quiz-logo {
+  font-family: 'Playfair Display', serif;
+  font-weight: 600;
+  color: var(--accent);
+  letter-spacing: 1px;
+  font-size: 14px;
+}
+.quiz-skip {
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.quiz-progress {
+  width: 100%;
+  max-width: 620px;
+  height: 3px;
+  background: var(--border);
+  border-radius: 2px;
+  margin-bottom: 40px;
+  overflow: hidden;
+}
+.quiz-progress-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.3s ease;
+}
+.quiz-question {
+  font-family: 'Playfair Display', serif;
+  font-size: 24px;
+  text-align: center;
+  margin-bottom: 8px;
+  max-width: 560px;
+}
+.quiz-subtext {
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+  margin-bottom: 32px;
+  max-width: 460px;
+}
+.quiz-body {
+  width: 100%;
+  max-width: 620px;
+  flex: 1;
+}
+.quiz-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.quiz-option {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 18px;
+  text-align: center;
+  font-size: 14px;
+  cursor: pointer;
+  transition: 0.15s;
+}
+.quiz-option:hover { border-color: var(--accent); }
+.quiz-option.selected {
+  border-color: var(--accent);
+  background: rgba(181, 101, 47, 0.07);
+  color: var(--accent);
+}
+.quiz-style-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+  cursor: pointer;
+  transition: 0.15s;
+}
+.quiz-style-card:hover { border-color: var(--accent); }
+.quiz-style-card.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.quiz-style-icon {
+  height: 100px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 38px;
+  background: var(--surface2);
+}
+.quiz-style-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  font-size: 13px;
+}
+.quiz-checkbox {
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  color: var(--accent);
+}
+.quiz-style-card.selected .quiz-checkbox { border-color: var(--accent); background: rgba(181,101,47,0.1); }
+.quiz-input {
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 16px;
+  font-size: 15px;
+  color: var(--text);
+  margin-bottom: 24px;
+}
+.quiz-climate-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 12px;
+}
+.quiz-climate-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 18px;
+  text-align: center;
+}
+.quiz-climate-icon { font-size: 22px; margin-bottom: 6px; }
+.quiz-climate-label { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+.quiz-climate-value { font-size: 18px; font-weight: 600; }
+.quiz-footer {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+  padding: 18px 20px;
+  display: flex;
+  justify-content: center;
+}
+.quiz-continue {
+  width: 100%;
+  max-width: 620px;
+  background: var(--text);
+  color: var(--bg);
+  border: none;
+  border-radius: 4px;
+  padding: 16px;
+  font-size: 13px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  cursor: pointer;
+  font-weight: 500;
+}
+.quiz-continue:disabled { opacity: 0.4; cursor: not-allowed; }
+@media (max-width: 600px) {
+  .quiz-grid-2 { grid-template-columns: 1fr; }
+  .quiz-climate-row { grid-template-columns: 1fr; }
+}

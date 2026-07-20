@@ -1,0 +1,24 @@
+.city-ac-wrap { position: relative; }
+.city-ac-dropdown {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.08);
+  max-height: 260px;
+  overflow-y: auto;
+  z-index: 20;
+}
+.city-ac-item {
+  padding: 12px 14px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--border);
+}
+.city-ac-item:last-child { border-bottom: none; }
+.city-ac-item:hover { background: var(--surface2); }
+.city-ac-name { font-size: 14px; }
+.city-ac-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.city-ac-empty { padding: 12px 14px; font-size: 12px; color: var(--muted); }

@@ -1,0 +1,156 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+:root {
+  --bg: #fff8f4;
+  --surface: #ffffff;
+  --surface2: #f7ece2;
+  --border: #e5d6c8;
+  --accent: #904813;
+  --accent2: #af602a;
+  --text: #1f1b15;
+  --muted: #877368;
+  --danger: #ba1a1a;
+}
+
+:root[data-theme='dark'] {
+  --bg: #11100f;
+  --surface: #1b1917;
+  --surface2: #27231f;
+  --border: #423b33;
+  --accent: #dd9260;
+  --accent2: #edac7c;
+  --text: #f4eee6;
+  --muted: #b8ada1;
+  --danger: #ef7464;
+  --premium: #b8a1ff;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'DM Sans', sans-serif;
+  min-height: 100vh;
+}
+
+:root {
+  --premium: #6c3acd;
+  --success: #4a9155;
+}
+
+/* Consistent hover lift for every card-type component across the app */
+[class*="-card"] {
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+[class*="-card"]:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 14px 32px rgba(43, 38, 32, 0.08);
+}
+
+/* Buttons get a touch of life without changing brand colors */
+button {
+  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease, opacity 0.2s ease, transform 0.15s ease;
+}
+
+button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+::selection {
+  background: var(--accent);
+  color: #fff;
+}
+
+/* Slim, brand-colored scrollbar instead of the default OS one */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--muted);
+}
+
+/* Sidebar slides in on first load */
+.sidebar {
+  animation: sidebarIn 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes sidebarIn {
+  from { opacity: 0; transform: translateX(-16px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+/* Nav items get a tiny press-down/settle feel */
+.nav-item {
+  transition: color 0.2s, background 0.2s, transform 0.15s ease;
+}
+
+.nav-item:active {
+  transform: scale(0.97);
+}
+
+/* Page heading + subtitle ease in, subtitle slightly delayed */
+.page-title {
+  animation: fadeInUp 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.page-subtitle {
+  animation: fadeInUp 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: 0.05s;
+}
+
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Stat / summary cards cascade in one after another */
+.stats-row > * {
+  animation: fadeInUp 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.stats-row > *:nth-child(1) { animation-delay: 0.06s; }
+.stats-row > *:nth-child(2) { animation-delay: 0.12s; }
+.stats-row > *:nth-child(3) { animation-delay: 0.18s; }
+.stats-row > *:nth-child(4) { animation-delay: 0.24s; }
+
+/* Modals / dialogs fade + scale in instead of popping */
+.modal-overlay, .camera-modal-overlay {
+  animation: overlayIn 0.2s ease;
+}
+
+.modal, .camera-modal {
+  animation: modalIn 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes overlayIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes modalIn {
+  from { opacity: 0; transform: scale(0.96) translateY(8px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
