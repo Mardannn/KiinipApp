@@ -57,11 +57,11 @@ function App() {
       <Sidebar page={page} setPage={setPage} user={user} onLogout={handleLogout} theme={theme} setTheme={setTheme} />
       <div className="main">
         <div key={page} className="page-transition">
-          {page === 'wardrobe' && <WardrobePage user={user} wardrobe={wardrobe} setWardrobe={setWardrobe} showToast={showToast} />}
-          {page === 'stylist'  && <StylistPage user={user} wardrobe={wardrobe} history={history} setHistory={setHistory} showToast={showToast} />}
+          {page === 'wardrobe' && <WardrobePage user={user} wardrobe={wardrobe} setWardrobe={setWardrobe} showToast={showToast} setPage={setPage} />}
+          {page === 'stylist'  && <StylistPage user={user} setUser={setUser} wardrobe={wardrobe} history={history} setHistory={setHistory} showToast={showToast} />}
           {page === 'shopping' && <ShoppingPage user={user} wardrobe={wardrobe} showToast={showToast} setPage={setPage} />}
           {page === 'history'  && <HistoryPage user={user} history={history} setHistory={setHistory} showToast={showToast} />}
-          {page === 'premium'  && <PremiumPage user={user} setUser={setUser} wardrobe={wardrobe} history={history} showToast={showToast} />}
+          {page === 'premium'  && <PremiumPage user={user} setUser={setUser} showToast={showToast} />}
           {page === 'support'  && <SupportPage user={user} tickets={tickets} setTickets={setTickets} showToast={showToast} />}
           {page === 'profile'  && <ProfilePage user={user} setUser={setUser} wardrobe={wardrobe} history={history} showToast={showToast} onLogout={handleLogout} />}
         </div>

@@ -12,6 +12,7 @@
   overflow: hidden;
   min-height: 100vh;
   background: #241c15;
+  isolation: isolate;
 }
 
 .auth-visual-photo {
@@ -19,13 +20,15 @@
   inset: 0;
   background-size: cover;
   background-position: center;
-  transform: scale(1.03);
+  transform: scale(1.03) translateZ(0);
+  backface-visibility: hidden;
   animation: authPhotoIn 1.6s ease-out both;
+  will-change: opacity;
 }
 
 @keyframes authPhotoIn {
-  from { opacity: 0; transform: scale(1.08); }
-  to { opacity: 1; transform: scale(1.03); }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 .auth-visual-scrim {
@@ -52,6 +55,8 @@
   justify-content: flex-end;
   padding: 56px;
   color: #f6ede1;
+  transform: translateZ(0);
+  isolation: isolate;
 }
 
 .auth-visual-kicker {

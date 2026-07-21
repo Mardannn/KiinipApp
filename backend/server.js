@@ -1,9 +1,11 @@
 const express = require('express');
+const path = require('path');
 const cors = require('cors');
 const fetch = require('node-fetch');
 const { Pool } = require('pg');
 const bcrypt = require('bcryptjs');
 const { OAuth2Client } = require('google-auth-library');
+const rateLimit = require('express-rate-limit');
 
 require('dotenv').config();
 
@@ -13,14 +15,53 @@ const app = express();
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
 
+// Brute-force protection on auth endpoints.
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many attempts. Please try again in a few minutes.' },
+});
+
+// Abuse protection on paid Gemini calls.
+const aiLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Rate limit exceeded. Please try again later.' },
+});
+
 function isBcryptHash(value) {
   return typeof value === 'string' && /^\$2[aby]\$\d{2}\$/.test(value);
+}
+
+// A user's Premium can come from three independent sources: the paid
+// subscription flag, bonus points redeemed for timed Premium, or a free
+// trial redeemed for AI Shopper only. "Effective" premium is subscription
+// OR bonus-time; the shopping trial only unlocks AI Shopper, not the rest.
+function isBonusPremiumActive(user) {
+  return Boolean(user?.premium_bonus_until && new Date(user.premium_bonus_until) > new Date());
+}
+function isShoppingTrialActive(user) {
+  return Boolean(user?.shopping_trial_until && new Date(user.shopping_trial_until) > new Date());
+}
+function isPremiumActive(user) {
+  return Boolean(user?.premium) || isBonusPremiumActive(user);
 }
 
 function sanitizeUser(user) {
   if (!user || typeof user !== 'object') return user;
   const { password, ...safe } = user;
-  return safe;
+  return {
+    ...safe,
+    premiumActive: isPremiumActive(user),
+    bonusPremiumActive: isBonusPremiumActive(user),
+    shoppingTrialActive: isShoppingTrialActive(user),
+    aiCredits: Number(user.ai_credits) || 0,
+    unlockedPerks: Array.isArray(user.unlocked_perks) ? user.unlocked_perks : [],
+  };
 }
 
 async function migratePlaintextPasswords(pool) {
@@ -332,10 +373,72 @@ async function generateShoppingAdvice({ items, taste, height, weight, language, 
   };
 }
 
-const pool = new Pool({
-  host: 'localhost', port: 5432, database: 'kiinip',
-  user: 'postgres', password: '123456',
-});
+// Hosted Postgres providers (Neon, Render, Railway...) hand you one
+// connection string instead of separate host/user/password vars, and
+// require SSL. Local dev keeps using the old DB_HOST/DB_USER/etc vars.
+const pool = process.env.DATABASE_URL
+  ? new Pool({
+      connectionString: process.env.DATABASE_URL,
+      ssl: { rejectUnauthorized: false },
+    })
+  : new Pool({
+      host: process.env.DB_HOST || 'localhost',
+      port: Number(process.env.DB_PORT) || 5432,
+      database: process.env.DB_NAME || 'kiinip',
+      user: process.env.DB_USER || 'postgres',
+      password: process.env.DB_PASSWORD || '',
+    });
+
+// Safe, additive schema migration — runs on every boot so wardrobe/outfits
+// columns needed for cost-per-wear analytics exist without a manual
+// DataGrip step (see setup_db.sql for the same statements, kept for reference).
+async function ensureSchema(pool) {
+  try {
+    await pool.query('ALTER TABLE wardrobe ADD COLUMN IF NOT EXISTS price NUMERIC');
+    await pool.query('ALTER TABLE outfits ADD COLUMN IF NOT EXISTS item_ids INTEGER[]');
+    // Bonus points economy: timed Premium bought with points, extra AI
+    // generations bought with points, a free AI Shopper trial, and
+    // cosmetic perks (avatar backgrounds) unlocked with points.
+    await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS premium_bonus_until TIMESTAMPTZ');
+    await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS ai_credits INTEGER NOT NULL DEFAULT 0');
+    await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS shopping_trial_until TIMESTAMPTZ');
+    await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS unlocked_perks TEXT[] NOT NULL DEFAULT '{}'");
+    console.log('Schema check ok.');
+  } catch (err) {
+    console.error('Schema migration failed:', err.message);
+  }
+}
+
+// Missions: rewards and completion goals live only on the server. The
+// client used to send its own `reward` value with the claim request,
+// which meant anyone could POST an arbitrary number of bonus points —
+// this catalog plus a server-side progress check closes that hole.
+const MISSION_CATALOG = [
+  { id: 1, reward: 50, goal: 1, key: 'outfit' },
+  { id: 2, reward: 100, goal: 5, key: 'wardrobe' },
+  { id: 3, reward: 200, goal: 5, key: 'outfit' },
+  { id: 4, reward: 500, goal: 10, key: 'outfit' },
+];
+
+// Bonus shop: what points can actually buy. Each redemption is applied
+// server-side too — nothing here is trusted from the client except the
+// chosen itemId.
+const BONUS_SHOP = [
+  { id: 'premium_1d', type: 'premium_days', days: 1, cost: 100 },
+  { id: 'premium_7d', type: 'premium_days', days: 7, cost: 500 },
+  { id: 'premium_30d', type: 'premium_days', days: 30, cost: 1800 },
+  { id: 'ai_credits_3', type: 'ai_credits', amount: 3, cost: 60 },
+  { id: 'shopping_trial_24h', type: 'shopping_trial', hours: 24, cost: 180 },
+  { id: 'perk_aurora', type: 'perk', cost: 150 },
+  { id: 'perk_midnight', type: 'perk', cost: 150 },
+  { id: 'perk_sunset', type: 'perk', cost: 300 },
+];
+
+async function getMissionProgress(userId) {
+  const wardrobeCount = await pool.query('SELECT COUNT(*)::int AS count FROM wardrobe WHERE user_id=$1', [userId]);
+  const outfitCount = await pool.query('SELECT COUNT(*)::int AS count FROM outfits WHERE user_id=$1', [userId]);
+  return { wardrobe: wardrobeCount.rows[0].count, outfit: outfitCount.rows[0].count };
+}
 
 // Password strength rule: 8+ chars, at least one uppercase letter, at least one digit
 function getPasswordError(password) {
@@ -346,7 +449,7 @@ function getPasswordError(password) {
 }
 
 // AUTH
-app.post('/api/register', async (req, res) => {
+app.post('/api/register', authLimiter, async (req, res) => {
   const { email, password, name } = req.body;
   const height = Number.isFinite(Number(req.body.height)) && req.body.height !== '' ? Number(req.body.height) : null;
   const weight = Number.isFinite(Number(req.body.weight)) && req.body.weight !== '' ? Number(req.body.weight) : null;
@@ -364,7 +467,7 @@ app.post('/api/register', async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-app.post('/api/login', async (req, res) => {
+app.post('/api/login', authLimiter, async (req, res) => {
   const { email, password } = req.body;
   try {
     const r = await pool.query('SELECT * FROM users WHERE email=$1', [email]);
@@ -394,7 +497,7 @@ app.post('/api/login', async (req, res) => {
 
 // Google Sign-In: verify the ID token Google issued to the frontend,
 // then find an existing account by google_id/email or create a new one.
-app.post('/api/auth/google', async (req, res) => {
+app.post('/api/auth/google', authLimiter, async (req, res) => {
   if (!googleClient) return res.status(500).json({ error: 'Google sign-in is not configured on the server' });
   const { credential } = req.body;
   if (!credential) return res.status(400).json({ error: 'Missing Google credential' });
@@ -607,14 +710,93 @@ app.post('/api/premium/:userId/cancel', async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-app.post('/api/claim/:userId', async (req, res) => {
-  const { missionId, reward } = req.body;
+// Missions are open to every user (not just Premium) — bonus points are
+// the whole point of the free-tier progression loop.
+app.get('/api/missions/:userId', async (req, res) => {
   try {
-    await pool.query('UPDATE users SET bonus=bonus+$1 WHERE id=$2', [reward, req.params.userId]);
-    await pool.query('INSERT INTO claimed_missions (user_id,mission_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [req.params.userId, missionId]);
-    const r = await pool.query('SELECT bonus FROM users WHERE id=$1', [req.params.userId]);
-    const claimed = await pool.query('SELECT mission_id FROM claimed_missions WHERE user_id=$1', [req.params.userId]);
-    res.json({ bonus: r.rows[0].bonus, claimed: claimed.rows.map(c => c.mission_id) });
+    const userId = req.params.userId;
+    const progress = await getMissionProgress(userId);
+    const claimed = await pool.query('SELECT mission_id FROM claimed_missions WHERE user_id=$1', [userId]);
+    res.json({
+      missions: MISSION_CATALOG.map(m => ({ id: m.id, reward: m.reward, goal: m.goal, key: m.key, progress: progress[m.key] })),
+      claimed: claimed.rows.map(c => c.mission_id),
+    });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.post('/api/claim/:userId', async (req, res) => {
+  const userId = req.params.userId;
+  const missionId = Number(req.body.missionId);
+  const mission = MISSION_CATALOG.find(m => m.id === missionId);
+  if (!mission) return res.status(400).json({ error: 'Unknown mission' });
+  try {
+    const already = await pool.query('SELECT 1 FROM claimed_missions WHERE user_id=$1 AND mission_id=$2', [userId, missionId]);
+    if (already.rows.length > 0) return res.status(400).json({ error: 'Mission already claimed' });
+
+    const progress = await getMissionProgress(userId);
+    if ((progress[mission.key] || 0) < mission.goal) {
+      return res.status(400).json({ error: 'Mission not complete yet' });
+    }
+
+    await pool.query('UPDATE users SET bonus=bonus+$1 WHERE id=$2', [mission.reward, userId]);
+    await pool.query('INSERT INTO claimed_missions (user_id,mission_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [userId, missionId]);
+    const r = await pool.query('SELECT * FROM users WHERE id=$1', [userId]);
+    const claimed = await pool.query('SELECT mission_id FROM claimed_missions WHERE user_id=$1', [userId]);
+    res.json({ reward: mission.reward, user: sanitizeUser(r.rows[0]), claimed: claimed.rows.map(c => c.mission_id) });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// Bonus shop: read-only catalog, safe to expose in full.
+app.get('/api/bonus-shop', (req, res) => {
+  res.json({ items: BONUS_SHOP });
+});
+
+app.post('/api/redeem/:userId', async (req, res) => {
+  const userId = req.params.userId;
+  const item = BONUS_SHOP.find(i => i.id === req.body.itemId);
+  if (!item) return res.status(400).json({ error: 'Unknown shop item' });
+  try {
+    const userRow = await pool.query('SELECT * FROM users WHERE id=$1', [userId]);
+    const user = userRow.rows[0];
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    if ((user.bonus || 0) < item.cost) return res.status(400).json({ error: 'Not enough bonus points' });
+    if (item.type === 'perk' && (user.unlocked_perks || []).includes(item.id)) {
+      return res.status(400).json({ error: 'Perk already unlocked' });
+    }
+
+    const now = new Date();
+    let updated;
+    if (item.type === 'premium_days') {
+      // Stacks on top of an existing subscription or previously bought
+      // bonus time, and survives a subscription cancellation.
+      const base = isBonusPremiumActive(user) ? new Date(user.premium_bonus_until) : now;
+      const until = new Date(base.getTime() + item.days * 24 * 60 * 60 * 1000);
+      updated = await pool.query(
+        'UPDATE users SET bonus=bonus-$1, premium_bonus_until=$2 WHERE id=$3 RETURNING *',
+        [item.cost, until, userId]
+      );
+    } else if (item.type === 'ai_credits') {
+      updated = await pool.query(
+        'UPDATE users SET bonus=bonus-$1, ai_credits=ai_credits+$2 WHERE id=$3 RETURNING *',
+        [item.cost, item.amount, userId]
+      );
+    } else if (item.type === 'shopping_trial') {
+      const base = isShoppingTrialActive(user) ? new Date(user.shopping_trial_until) : now;
+      const until = new Date(base.getTime() + item.hours * 60 * 60 * 1000);
+      updated = await pool.query(
+        'UPDATE users SET bonus=bonus-$1, shopping_trial_until=$2 WHERE id=$3 RETURNING *',
+        [item.cost, until, userId]
+      );
+    } else if (item.type === 'perk') {
+      updated = await pool.query(
+        'UPDATE users SET bonus=bonus-$1, unlocked_perks=array_append(unlocked_perks,$2) WHERE id=$3 RETURNING *',
+        [item.cost, item.id, userId]
+      );
+    } else {
+      return res.status(400).json({ error: 'Unsupported item type' });
+    }
+
+    res.json({ user: sanitizeUser(updated.rows[0]) });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
@@ -626,10 +808,55 @@ app.get('/api/wardrobe/:userId', async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+function parseOptionalPrice(raw) {
+  if (raw === undefined || raw === null || raw === '') return { ok: true, value: null };
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value < 0) return { ok: false };
+  return { ok: true, value };
+}
+
 app.post('/api/wardrobe', async (req, res) => {
   const { userId, name, category, image } = req.body;
+  const price = parseOptionalPrice(req.body.price);
+  if (!price.ok) return res.status(400).json({ error: 'Invalid price' });
   try {
-    const r = await pool.query('INSERT INTO wardrobe (user_id,name,category,image) VALUES ($1,$2,$3,$4) RETURNING *', [userId, name, category, image]);
+    const r = await pool.query(
+      'INSERT INTO wardrobe (user_id,name,category,image,price) VALUES ($1,$2,$3,$4,$5) RETURNING *',
+      [userId, name, category, image, price.value]
+    );
+    res.json(r.rows[0]);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// Partial update — used for inline price/name/category edits from the
+// wardrobe grid (cost-per-wear analytics needs a price on each item).
+app.put('/api/wardrobe/:id', async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Invalid id' });
+
+  const fields = [];
+  const values = [];
+  let idx = 1;
+
+  if (req.body.name !== undefined) {
+    const name = String(req.body.name).trim();
+    if (!name) return res.status(400).json({ error: 'Name cannot be empty' });
+    fields.push(`name=$${idx++}`); values.push(name);
+  }
+  if (req.body.category !== undefined) {
+    fields.push(`category=$${idx++}`); values.push(String(req.body.category).trim());
+  }
+  if (req.body.price !== undefined) {
+    const price = parseOptionalPrice(req.body.price);
+    if (!price.ok) return res.status(400).json({ error: 'Invalid price' });
+    fields.push(`price=$${idx++}`); values.push(price.value);
+  }
+  if (fields.length === 0) return res.status(400).json({ error: 'No fields to update' });
+
+  values.push(id);
+  try {
+    const r = await pool.query(`UPDATE wardrobe SET ${fields.join(', ')} WHERE id=$${idx} RETURNING *`, values);
+    if (!r.rows[0]) return res.status(404).json({ error: 'Item not found' });
     res.json(r.rows[0]);
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
@@ -638,6 +865,53 @@ app.delete('/api/wardrobe/:id', async (req, res) => {
   try {
     await pool.query('DELETE FROM wardrobe WHERE id=$1', [req.params.id]);
     res.json({ success: true });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// Cost-per-wear analytics: wear count comes from how many saved outfits
+// reference each wardrobe item id (outfits.item_ids), cost-per-wear is
+// price / wears for items that have both a price and at least one wear.
+app.get('/api/wardrobe/:userId/analytics', async (req, res) => {
+  const userId = Number(req.params.userId);
+  if (!Number.isInteger(userId) || userId <= 0) return res.status(400).json({ error: 'Invalid userId' });
+  try {
+    const itemsRes = await pool.query('SELECT id, name, price FROM wardrobe WHERE user_id=$1', [userId]);
+    const outfitsRes = await pool.query('SELECT item_ids FROM outfits WHERE user_id=$1 AND item_ids IS NOT NULL', [userId]);
+
+    const wearCounts = {};
+    for (const row of outfitsRes.rows) {
+      for (const id of row.item_ids || []) {
+        wearCounts[id] = (wearCounts[id] || 0) + 1;
+      }
+    }
+
+    let totalValue = 0;
+    let cpwSum = 0, cpwCount = 0;
+    let neverWornCount = 0;
+    let bestValue = null, worstValue = null;
+
+    for (const item of itemsRes.rows) {
+      const price = item.price !== null ? Number(item.price) : null;
+      const wears = wearCounts[item.id] || 0;
+      if (price !== null) totalValue += price;
+      if (wears === 0) neverWornCount++;
+      if (price !== null && wears > 0) {
+        const costPerWear = price / wears;
+        cpwSum += costPerWear; cpwCount++;
+        if (!bestValue || costPerWear < bestValue.costPerWear) bestValue = { id: item.id, name: item.name, wears, costPerWear };
+        if (!worstValue || costPerWear > worstValue.costPerWear) worstValue = { id: item.id, name: item.name, wears, costPerWear };
+      }
+    }
+
+    res.json({
+      totalItems: itemsRes.rows.length,
+      totalValue,
+      avgCostPerWear: cpwCount ? cpwSum / cpwCount : null,
+      neverWornCount,
+      bestValue,
+      worstValue,
+      wearCounts,
+    });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
@@ -650,9 +924,13 @@ app.get('/api/outfits/:userId', async (req, res) => {
 });
 
 app.post('/api/outfits', async (req, res) => {
-  const { userId, clothes, taste, advice } = req.body;
+  const { userId, clothes, taste, advice, itemIds } = req.body;
+  const item_ids = Array.isArray(itemIds) ? itemIds.map(Number).filter(Number.isInteger) : null;
   try {
-    const r = await pool.query('INSERT INTO outfits (user_id,clothes,taste,advice) VALUES ($1,$2,$3,$4) RETURNING *', [userId, clothes, taste, advice]);
+    const r = await pool.query(
+      'INSERT INTO outfits (user_id,clothes,taste,advice,item_ids) VALUES ($1,$2,$3,$4,$5) RETURNING *',
+      [userId, clothes, taste, advice, item_ids]
+    );
     res.json(r.rows[0]);
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
@@ -680,7 +958,7 @@ app.delete('/api/outfits/:userId', async (req, res) => {
 });
 
 // AI STYLIST
-app.post('/api/stylist', async (req, res) => {
+app.post('/api/stylist', aiLimiter, async (req, res) => {
   const FREE_STYLIST_DAILY_LIMIT = 3;
   const userId = Number(req.body.userId);
   const items = normalizeStylistItems(req.body.items);
@@ -695,19 +973,25 @@ app.post('/api/stylist', async (req, res) => {
     return res.status(400).json({ error: 'Select at least one valid item' });
   }
 
+  const GENERATION_BONUS_POINTS = 5;
   try {
-    const userRow = await pool.query(
-      'SELECT premium, age_range, gender, style_tags, city, city_lat, city_lon, climate_temp, yearly_spend, body_shape FROM users WHERE id=$1', [userId]
-    );
+    const userRow = await pool.query('SELECT * FROM users WHERE id=$1', [userId]);
     const user = userRow.rows[0];
     if (!user) return res.status(404).json({ error: 'User not found' });
-    const premium = Boolean(user.premium);
+    const premium = isPremiumActive(user);
+    let usedCredit = false;
     if (!premium) {
       const usage = await pool.query(
         "SELECT COUNT(*)::int AS count FROM outfits WHERE user_id=$1 AND created_at >= date_trunc('day', NOW())", [userId]
       );
       if (usage.rows[0].count >= FREE_STYLIST_DAILY_LIMIT) {
-        return res.status(429).json({ error: 'Daily free limit reached', code: 'DAILY_LIMIT', limit: FREE_STYLIST_DAILY_LIMIT });
+        // Daily limit reached, but bonus-bought AI credits can cover it
+        // instead of a hard stop.
+        if ((user.ai_credits || 0) > 0) {
+          usedCredit = true;
+        } else {
+          return res.status(429).json({ error: 'Daily free limit reached', code: 'DAILY_LIMIT', limit: FREE_STYLIST_DAILY_LIMIT });
+        }
       }
     }
     const profile = mapProfileRow(user);
@@ -717,11 +1001,17 @@ app.post('/api/stylist', async (req, res) => {
 
     const ai = await generateStylistAdvice({ items, taste, premium, language, profile });
     const chosenItems = items.filter(item => (ai.selectedIds || []).includes(item.id));
-    const clothes = (chosenItems.length ? chosenItems : items).map(item => item.name);
+    const finalItems = chosenItems.length ? chosenItems : items;
+    const clothes = finalItems.map(item => item.name);
+    const itemIds = finalItems.map(item => item.id);
     const saved = await pool.query(
-      'INSERT INTO outfits (user_id,clothes,taste,advice) VALUES ($1,$2,$3,$4) RETURNING *',
-      [userId, clothes, taste, ai.advice]
+      'INSERT INTO outfits (user_id,clothes,taste,advice,item_ids) VALUES ($1,$2,$3,$4,$5) RETURNING *',
+      [userId, clothes, taste, ai.advice, itemIds]
     );
+
+    const updates = usedCredit
+      ? await pool.query('UPDATE users SET bonus=bonus+$1, ai_credits=ai_credits-1 WHERE id=$2 RETURNING *', [GENERATION_BONUS_POINTS, userId])
+      : await pool.query('UPDATE users SET bonus=bonus+$1 WHERE id=$2 RETURNING *', [GENERATION_BONUS_POINTS, userId]);
 
     res.json({
       advice: ai.advice,
@@ -731,6 +1021,9 @@ app.post('/api/stylist', async (req, res) => {
       city: profile?.city || null,
       fallback: ai.fallback,
       warning: ai.warning,
+      bonusEarned: GENERATION_BONUS_POINTS,
+      usedCredit,
+      user: sanitizeUser(updates.rows[0]),
     });
   } catch (err) {
     res.status(err.status || 500).json({
@@ -740,7 +1033,7 @@ app.post('/api/stylist', async (req, res) => {
   }
 });
 
-app.post('/api/shopping', async (req, res) => {
+app.post('/api/shopping', aiLimiter, async (req, res) => {
   const userId = Number(req.body.userId);
   const taste = String(req.body.taste || '').trim();
   const language = req.body.language === 'ru' ? 'ru' : 'en';
@@ -750,12 +1043,12 @@ app.post('/api/shopping', async (req, res) => {
   }
 
   try {
-    const userRow = await pool.query(
-      'SELECT premium, height, weight, age_range, gender, style_tags, city, city_lat, city_lon, climate_temp, yearly_spend, body_shape FROM users WHERE id=$1', [userId]
-    );
+    const userRow = await pool.query('SELECT * FROM users WHERE id=$1', [userId]);
     const row = userRow.rows[0];
     if (!row) return res.status(404).json({ error: 'User not found' });
-    if (!row.premium) return res.status(403).json({ error: 'Premium subscription required', code: 'PREMIUM_REQUIRED' });
+    if (!isPremiumActive(row) && !isShoppingTrialActive(row)) {
+      return res.status(403).json({ error: 'Premium subscription required', code: 'PREMIUM_REQUIRED' });
+    }
     const { height, weight } = row;
     const profile = mapProfileRow(row);
     const wardrobeRow = await pool.query('SELECT name, category FROM wardrobe WHERE user_id=$1 ORDER BY created_at DESC', [userId]);
@@ -782,7 +1075,7 @@ app.post('/api/shopping', async (req, res) => {
 });
 
 // Backward-compatible alias for older clients.
-app.post('/api/claude', async (req, res) => {
+app.post('/api/claude', aiLimiter, async (req, res) => {
   try {
     const prompt = req.body.messages?.[0]?.content || '';
     const itemsMatch = prompt.match(/Items:\s*([^\n]+)\.?/i);
@@ -839,8 +1132,21 @@ app.post('/api/tickets/:ticketId/messages', async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+// In production, this server also serves the React build — one free
+// host, no separate frontend deploy, no CORS/API-base-URL setup needed.
+// All API routes are registered above under /api/... so this catch-all
+// only ever matches page loads (React Router routes, refreshes, etc).
+if (process.env.NODE_ENV === 'production') {
+  const buildPath = path.join(__dirname, '../frontend/build');
+  app.use(express.static(buildPath));
+  app.get(/^(?!\/api).*/, (req, res) => {
+    res.sendFile(path.join(buildPath, 'index.html'));
+  });
+}
+
 const PORT = Number(process.env.PORT || 3001);
 app.listen(PORT, async () => {
   console.log(`Kiinip server: http://localhost:${PORT}`);
+  await ensureSchema(pool);
   await migratePlaintextPasswords(pool);
 });

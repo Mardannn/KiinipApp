@@ -13,6 +13,14 @@ export const AVATAR_GRADIENTS = [
   'linear-gradient(135deg, #3f7c6e 0%, #74b8a4 100%)', // teal
 ];
 
+// Exclusive gradients, unlockable in the bonus shop by spending points.
+// Each entry's id matches a BONUS_SHOP perk id on the backend.
+export const PERK_GRADIENTS = [
+  { id: 'perk_aurora', gradient: 'linear-gradient(135deg, #1e5f74 0%, #57c2e9 50%, #a6f1ce 100%)' },
+  { id: 'perk_midnight', gradient: 'linear-gradient(135deg, #0b0f2b 0%, #2b1a4a 50%, #5a2a7a 100%)' },
+  { id: 'perk_sunset', gradient: 'linear-gradient(135deg, #ff7a5c 0%, #ff4d8d 50%, #7b2ff7 100%)' },
+];
+
 // Deterministic pick so the same user always gets the same default
 // gradient (based on email/name) until they choose one themselves.
 export function gradientForSeed(seed) {

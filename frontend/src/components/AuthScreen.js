@@ -77,11 +77,6 @@ function AuthScreen({ onLogin }) {
           }}
         />
         <div className="auth-visual-scrim" />
-        <div className="auth-visual-content">
-          <span className="auth-visual-kicker">{t('auth.heroKicker')}</span>
-          <h1 className="auth-visual-title">{t('auth.heroTitle')}</h1>
-          <p className="auth-visual-sub">{t('auth.heroSub')}</p>
-        </div>
         <div className="auth-visual-grain" />
       </div>
 

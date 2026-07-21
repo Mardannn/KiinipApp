@@ -48,7 +48,7 @@ function ShoppingPage({ user, wardrobe, showToast, setPage }) {
 
   const hasBody = Boolean(user?.height || user?.weight);
 
-  if (!user?.premium) {
+  if (!user?.premiumActive && !user?.shoppingTrialActive) {
     return (
       <>
         <div className="page-title">{t('shopping.title')}</div>
@@ -65,7 +65,12 @@ function ShoppingPage({ user, wardrobe, showToast, setPage }) {
   return (
     <>
       <div className="page-title">{t('shopping.title')}</div>
-      <div className="page-subtitle">{t('shopping.subtitle')}</div>
+      <div className="page-subtitle">
+        {t('shopping.subtitle')}
+        {!user?.premiumActive && user?.shoppingTrialActive && (
+          <span style={{ marginLeft: 8, fontSize: 12, color: 'var(--premium)' }}>· {t('shopping.trialActive')}</span>
+        )}
+      </div>
       <div className="stylist-layout">
         <div className="panel">
           <div className="panel-title">{t('shopping.panelTitle')}</div>

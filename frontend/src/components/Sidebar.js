@@ -52,7 +52,7 @@ function Sidebar({ page, setPage, user, onLogout, theme, setTheme }) {
         <div key={n.id} className={`nav-item ${page === n.id ? 'active' : ''}`} onClick={() => setPage(n.id)}>
           <span className="nav-icon">{ICONS[n.id]}</span>
           <span>{n.label}</span>
-          {n.premiumOnly && !user?.premium && <span className="nav-lock" aria-label="Premium">🔒</span>}
+          {n.premiumOnly && !user?.premiumActive && !user?.shoppingTrialActive && <span className="nav-lock" aria-label="Premium">🔒</span>}
         </div>
       ))}
 
@@ -66,7 +66,7 @@ function Sidebar({ page, setPage, user, onLogout, theme, setTheme }) {
       </button>
 
       <div className="sidebar-footer">
-        {user?.premium && <div className="premium-badge">{t('sidebar.premiumBadge')}</div>}
+        {user?.premiumActive && <div className="premium-badge">{t('sidebar.premiumBadge')}</div>}
         <div className="user-mini">
           {user?.avatar
             ? <img src={user.avatar} alt="" className="user-mini-avatar" />

@@ -1,23 +1,55 @@
 import './PremiumPage.css';
-import { useState } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useLanguage } from '../i18n';
 
-const MISSION_META = [
-  { id:1, reward:50, goal:1, key:'outfit' },
-  { id:2, reward:100, goal:5, key:'wardrobe' },
-  { id:3, reward:200, goal:5, key:'outfit' },
-  { id:4, reward:500, goal:10, key:'outfit' },
-];
+function timeLeft(untilIso, t) {
+  const ms = new Date(untilIso).getTime() - Date.now();
+  if (ms <= 0) return null;
+  const days = Math.floor(ms / 86400000);
+  const hours = Math.floor((ms % 86400000) / 3600000);
+  if (days > 0) return t('premium.daysLeft')(days);
+  const mins = Math.floor((ms % 3600000) / 60000);
+  if (hours > 0) return t('premium.hoursLeft')(hours);
+  return t('premium.minsLeft')(Math.max(1, mins));
+}
 
-function PremiumPage({ user, setUser, wardrobe, history, showToast }) {
+function PremiumPage({ user, setUser, showToast }) {
   const { t } = useLanguage();
   const [cancelling, setCancelling] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
-  const isPremium = user?.premium || false;
+  const [missions, setMissions] = useState([]);
+  const [claimed, setClaimed] = useState([]);
+  const [shopItems, setShopItems] = useState([]);
+  const [redeeming, setRedeeming] = useState(null);
+  const [loadingMissions, setLoadingMissions] = useState(true);
+
+  const isSubscribed = user?.premium || false;
+  const bonusPremium = user?.bonusPremiumActive || false;
+  const isPremium = user?.premiumActive || false;
   const bonus = user?.bonus || 0;
-  const claimed = user?.claimed || [];
+  const aiCredits = user?.aiCredits || 0;
+  const shoppingTrial = user?.shoppingTrialActive || false;
+  const unlockedPerks = user?.unlockedPerks || [];
   const missionsText = t('premium.missionsList');
-  const MISSIONS = MISSION_META.map((m, i) => ({ ...m, title: missionsText[i].title, desc: missionsText[i].desc }));
+  const shopText = t('premium.shopItems');
+
+  const refreshMissions = useCallback(async () => {
+    if (!user?.id) return;
+    setLoadingMissions(true);
+    try {
+      const res = await fetch(`/api/missions/${user.id}`);
+      const data = await res.json();
+      setMissions(data.missions || []);
+      setClaimed(data.claimed || []);
+    } catch { /* keep last known state */ }
+    setLoadingMissions(false);
+  }, [user?.id]);
+
+  useEffect(() => { refreshMissions(); }, [refreshMissions]);
+
+  useEffect(() => {
+    fetch('/api/bonus-shop').then(res => res.json()).then(data => setShopItems(data.items || [])).catch(() => {});
+  }, []);
 
   async function upgrade() {
     try {
@@ -45,18 +77,39 @@ function PremiumPage({ user, setUser, wardrobe, history, showToast }) {
   }
 
   async function claimMission(m) {
-    const progress = m.key === 'outfit' ? history.length : wardrobe.length;
-    if (progress < m.goal) return showToast(t('premium.completeFirst'));
     if (claimed.includes(m.id)) return showToast(t('premium.alreadyClaimed'));
+    if ((m.progress || 0) < m.goal) return showToast(t('premium.completeFirst'));
     try {
       const res = await fetch(`/api/claim/${user.id}`, {
         method:'POST', headers:{ 'Content-Type':'application/json' },
-        body: JSON.stringify({ missionId: m.id, reward: m.reward })
+        body: JSON.stringify({ missionId: m.id })
       });
       const data = await res.json();
-      setUser(p => ({ ...p, bonus: data.bonus, claimed: data.claimed }));
-      showToast(t('premium.bonusToast')(m.reward));
+      if (!res.ok) throw new Error(data.error);
+      setUser(p => ({ ...p, ...data.user }));
+      setClaimed(data.claimed || []);
+      showToast(t('premium.bonusToast')(data.reward));
     } catch { showToast(t('premium.error')); }
+  }
+
+  async function redeem(item) {
+    if (bonus < item.cost) return showToast(t('premium.notEnoughPoints'));
+    if (item.type === 'perk' && unlockedPerks.includes(item.id)) return showToast(t('premium.alreadyUnlocked'));
+    setRedeeming(item.id);
+    try {
+      const res = await fetch(`/api/redeem/${user.id}`, {
+        method:'POST', headers:{ 'Content-Type':'application/json' },
+        body: JSON.stringify({ itemId: item.id })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      setUser(p => ({ ...p, ...data.user }));
+      showToast(t('premium.redeemed'));
+    } catch {
+      showToast(t('premium.error'));
+    } finally {
+      setRedeeming(null);
+    }
   }
 
   return (
@@ -64,12 +117,21 @@ function PremiumPage({ user, setUser, wardrobe, history, showToast }) {
       <div className="page-title">{t('premium.title')}</div>
       <div className="page-subtitle">{t('premium.subtitle')}</div>
 
-      <div className="stats-row" style={{ gridTemplateColumns:'repeat(2,1fr)' }}>
+      <div className="stats-row" style={{ gridTemplateColumns:'repeat(3,1fr)' }}>
         <div className="stat-card"><div className="stat-icon-box">💎</div><div className="stat-label">{t('premium.bonusPoints')}</div><div className="stat-value">{bonus}</div></div>
         <div className="stat-card"><div className="stat-icon-box">✦</div><div className="stat-label">{t('premium.status')}</div><div className="stat-value" style={{ fontSize:16, color:isPremium?'var(--premium)':'var(--muted)' }}>{isPremium?t('premium.premiumStatus'):t('premium.freeStatus')}</div></div>
+        <div className="stat-card"><div className="stat-icon-box">⚡</div><div className="stat-label">{t('premium.aiCredits')}</div><div className="stat-value">{aiCredits}</div></div>
       </div>
 
-      {!isPremium ? (
+      {(bonusPremium || shoppingTrial || unlockedPerks.length > 0) && (
+        <div className="active-perks-row">
+          {bonusPremium && <div className="active-perk-chip">✦ {t('premium.bonusPremiumChip')}{timeLeft(user.premium_bonus_until, t) ? ` · ${timeLeft(user.premium_bonus_until, t)}` : ''}</div>}
+          {shoppingTrial && <div className="active-perk-chip">🛍️ {t('premium.trialChip')}{timeLeft(user.shopping_trial_until, t) ? ` · ${timeLeft(user.shopping_trial_until, t)}` : ''}</div>}
+          {unlockedPerks.length > 0 && <div className="active-perk-chip">🎨 {t('premium.perksChip')(unlockedPerks.length)}</div>}
+        </div>
+      )}
+
+      {!isSubscribed ? (
         <div className="premium-card">
           <div className="premium-title">{t('premium.upgradeTitle')}</div>
           <div className="premium-desc">{t('premium.upgradeDesc')}</div>
@@ -95,32 +157,57 @@ function PremiumPage({ user, setUser, wardrobe, history, showToast }) {
         </div>
       )}
 
-      {isPremium && (
-        <>
-          <div style={{ fontFamily:"'Playfair Display',serif", fontSize:20, marginBottom:20 }}>{t('premium.missions')}</div>
-          <div className="mission-grid">
-            {MISSIONS.map(m => {
-              const progress = m.key === 'outfit' ? history.length : wardrobe.length;
-              const pct = Math.min(100, (progress / m.goal) * 100);
-              const done = claimed.includes(m.id);
-              return (
-                <div key={m.id} className="mission-card">
-                  <div className="mission-title">{m.title}</div>
-                  <div className="mission-desc">{m.desc}</div>
-                  <div className="mission-reward">+{m.reward} {t('premium.points')}</div>
-                  <div className="progress-bar"><div className="progress-fill" style={{ width:`${pct}%` }} /></div>
-                  <div style={{ fontSize:11, color:'var(--muted)', marginBottom:10 }}>{Math.min(progress, m.goal)}/{m.goal}</div>
-                  <button className="btn-claim" onClick={() => claimMission(m)} disabled={pct < 100 || done}>
-                    {done ? t('premium.claimed') : pct >= 100 ? t('premium.claimReward') : t('premium.inProgress')}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        </>
+      <div className="section-title">{t('premium.missions')}</div>
+      <div className="premium-desc" style={{ marginTop:-10, marginBottom:20 }}>{t('premium.missionsDesc')}</div>
+      {loadingMissions ? (
+        <div style={{ color:'var(--muted)', fontSize:13 }}>{t('premium.loading')}</div>
+      ) : (
+        <div className="mission-grid" style={{ marginBottom: 8 }}>
+          {missions.map((m, i) => {
+            const meta = missionsText[i] || {};
+            const progress = m.progress || 0;
+            const pct = Math.min(100, (progress / m.goal) * 100);
+            const done = claimed.includes(m.id);
+            return (
+              <div key={m.id} className="mission-card">
+                <div className="mission-title">{meta.title}</div>
+                <div className="mission-desc">{meta.desc}</div>
+                <div className="mission-reward">+{m.reward} {t('premium.points')}</div>
+                <div className="progress-bar"><div className="progress-fill" style={{ width:`${pct}%` }} /></div>
+                <div style={{ fontSize:11, color:'var(--muted)', marginBottom:10 }}>{Math.min(progress, m.goal)}/{m.goal}</div>
+                <button className="btn-claim" onClick={() => claimMission(m)} disabled={pct < 100 || done}>
+                  {done ? t('premium.claimed') : pct >= 100 ? t('premium.claimReward') : t('premium.inProgress')}
+                </button>
+              </div>
+            );
+          })}
+        </div>
       )}
 
-      {!isPremium && <div className="empty-state"><div className="empty-icon">🔒</div><div className="empty-text">{t('premium.lockedText')}</div></div>}
+      <div className="section-title">{t('premium.shopTitle')}</div>
+      <div className="premium-desc" style={{ marginTop:-10, marginBottom:20 }}>{t('premium.shopDesc')}</div>
+      <div className="shop-grid">
+        {shopItems.map((item) => {
+          const meta = shopText[item.id] || {};
+          const unlocked = item.type === 'perk' && unlockedPerks.includes(item.id);
+          const canAfford = bonus >= item.cost;
+          return (
+            <div key={item.id} className="shop-card">
+              <div className="shop-card-icon">{meta.icon || '💎'}</div>
+              <div className="shop-card-title">{meta.title}</div>
+              <div className="shop-card-desc">{meta.desc}</div>
+              <div className="shop-card-cost">{item.cost} {t('premium.points')}</div>
+              <button
+                className="btn-redeem"
+                onClick={() => redeem(item)}
+                disabled={unlocked || !canAfford || redeeming === item.id}
+              >
+                {unlocked ? t('premium.unlocked') : redeeming === item.id ? t('premium.redeeming') : canAfford ? t('premium.redeemBtn') : t('premium.notEnoughShort')}
+              </button>
+            </div>
+          );
+        })}
+      </div>
     </>
   );
 }

@@ -34,6 +34,137 @@
 .camera-preview { width: 100%; max-height: 65vh; object-fit: cover; background: #000; border-radius: 2px; display: block; }
 .camera-error { color: var(--danger); background: var(--surface2); padding: 16px; border-radius: 2px; font-size: 13px; }
 
+/* Cost-per-wear insights */
+.cpw-insights {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin-bottom: 28px;
+}
+
+.cpw-insight-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  padding: 16px 18px;
+}
+
+.cpw-insight-label {
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.cpw-insight-value {
+  font-family: 'Playfair Display', serif;
+  font-size: 20px;
+  color: var(--text);
+}
+
+.cpw-insight-name {
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cpw-insight-sub {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+.cpw-best { border-color: rgba(76, 175, 80, 0.4); }
+.cpw-worst { border-color: rgba(181, 101, 47, 0.4); }
+
+.cpw-note {
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.cpw-teaser {
+  background: var(--surface2);
+  border: 1px dashed var(--border);
+  border-radius: 2px;
+  padding: 16px 18px;
+  cursor: pointer;
+  transition: border-color 0.2s;
+}
+
+.cpw-teaser:hover { border-color: var(--accent); }
+
+.cpw-teaser-title {
+  font-family: 'Playfair Display', serif;
+  font-size: 15px;
+  color: var(--accent);
+  margin-bottom: 6px;
+}
+
+.cpw-teaser-text {
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 12px;
+  line-height: 1.4;
+}
+
+.cpw-teaser-btn {
+  background: var(--accent);
+  border: none;
+  border-radius: 2px;
+  padding: 8px 14px;
+  color: #ffffff;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.cpw-teaser-btn:hover { background: var(--accent2); }
+
+/* Per-card price row */
+.cloth-price-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.cloth-price-input {
+  width: 100%;
+  min-width: 0;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  padding: 5px 8px;
+  color: var(--text);
+  font-family: 'DM Sans', sans-serif;
+  font-size: 12px;
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+.cloth-price-input:focus { border-color: var(--accent); }
+
+.cloth-cpw {
+  font-size: 10px;
+  color: var(--accent);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.cloth-wears {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
 .wardrobe-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));

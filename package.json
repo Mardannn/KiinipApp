@@ -5,7 +5,8 @@
   "scripts": {
     "install:all": "npm install && npm install --prefix backend && npm install --prefix frontend",
     "start": "concurrently \"npm run start --prefix backend\" \"npm run start --prefix frontend\"",
-    "build": "npm run build --prefix frontend"
+    "build": "npm install --prefix backend && npm install --prefix frontend && npm run build --prefix frontend",
+    "start:prod": "node backend/server.js"
   },
   "devDependencies": {
     "concurrently": "^8.2.0"

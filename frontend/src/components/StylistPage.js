@@ -4,7 +4,7 @@ import { useLanguage } from '../i18n';
 
 const EMOJI = { Tops:'👕',Bottoms:'👖',Shoes:'👟',Outerwear:'🧥',Accessories:'👛',Dresses:'👗' };
 
-function StylistPage({ user, wardrobe, history, setHistory, showToast }) {
+function StylistPage({ user, setUser, wardrobe, history, setHistory, showToast }) {
   const { t, lang } = useLanguage();
   const [selected, setSelected] = useState([]);
   const [taste, setTaste] = useState('');
@@ -36,7 +36,7 @@ function StylistPage({ user, wardrobe, history, setHistory, showToast }) {
           userId: user.id,
           items: items.map(({ id, name, category }) => ({ id, name, category })),
           taste: taste.trim(),
-          premium: Boolean(user?.premium),
+          premium: Boolean(user?.premiumActive),
           language: lang,
         }),
       });
@@ -62,7 +62,10 @@ function StylistPage({ user, wardrobe, history, setHistory, showToast }) {
       setChosenItems(picked);
       if (data.climate) setClimate({ ...data.climate, city: data.city });
       if (data.outfit?.id) setHistory(prev => [data.outfit, ...prev]);
-      showToast(data.fallback ? t('stylist.savedFallback') : t('stylist.savedOk'));
+      if (data.user) setUser?.(p => ({ ...p, ...data.user }));
+      const savedMsg = data.fallback ? t('stylist.savedFallback') : t('stylist.savedOk');
+      showToast(data.bonusEarned ? `${savedMsg} · +${data.bonusEarned} ${t('premium.points')}` : savedMsg);
+      if (data.usedCredit) showToast(t('stylist.usedCredit'));
     } catch {
       setResult(t('stylist.connectionError'));
       showToast(t('stylist.connectionErrorToast'));
@@ -74,7 +77,7 @@ function StylistPage({ user, wardrobe, history, setHistory, showToast }) {
   return (
     <>
       <div className="page-title">{t('stylist.title')}</div>
-      <div className="page-subtitle">{t('stylist.subtitle')}{user?.premium ? ' ✦' : ''}</div>
+      <div className="page-subtitle">{t('stylist.subtitle')}{user?.premiumActive ? ' ✦' : ''}</div>
       <div className="stylist-layout">
         <div className="panel">
           <div className="panel-title">{t('stylist.selectItems')}</div>

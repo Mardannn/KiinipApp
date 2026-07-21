@@ -72,3 +72,18 @@ ALTER TABLE users ALTER COLUMN password DROP NOT NULL;
 -- Avatar background is now a curated gradient (e.g. "linear-gradient(...)")
 -- instead of a flat hex color, so it needs more than 20 chars.
 ALTER TABLE users ALTER COLUMN bg_color TYPE VARCHAR(120);
+
+-- Cost-per-wear analytics: price on each wardrobe item, and which item ids
+-- went into each saved outfit (so wear counts can be computed per item).
+-- NOTE: server.js now runs these two statements itself on every boot
+-- (see ensureSchema()), so this file is kept only as a reference / for
+-- running by hand if you ever need to skip the app's own migration step.
+ALTER TABLE wardrobe ADD COLUMN IF NOT EXISTS price NUMERIC;
+ALTER TABLE outfits ADD COLUMN IF NOT EXISTS item_ids INTEGER[];
+
+-- Bonus points economy: timed Premium bought with points, extra AI
+-- generations, a free AI Shopper trial, and unlockable cosmetic perks.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS premium_bonus_until TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS ai_credits INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS shopping_trial_until TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS unlocked_perks TEXT[] NOT NULL DEFAULT '{}';

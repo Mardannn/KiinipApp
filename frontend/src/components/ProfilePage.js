@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import './ProfilePage.css';
 import { useLanguage } from '../i18n';
 import CityAutocomplete from './CityAutocomplete';
-import { AVATAR_GRADIENTS, resolveAvatarBackground } from '../utils/avatarGradients';
+import { AVATAR_GRADIENTS, PERK_GRADIENTS, resolveAvatarBackground } from '../utils/avatarGradients';
 
 function ProfilePage({ user, setUser, wardrobe, history, showToast, onLogout }) {
   const { t } = useLanguage();
@@ -90,7 +90,7 @@ function ProfilePage({ user, setUser, wardrobe, history, showToast, onLogout }) 
           </div>
           <div style={{ fontSize:11, letterSpacing:'0.5px', color:'rgba(255,255,255,0.8)', marginBottom:6 }}>{user?.email}</div>
           <div style={{ fontFamily:"'Playfair Display',serif", fontWeight:700, fontSize:20, marginBottom:12, color:'#fff' }}>{name || t('profile.noName')}</div>
-          {user?.premium && <div className="premium-badge">✦ {t('sidebar.premiumBadge').replace('✦ ', '')}</div>}
+          {user?.premiumActive && <div className="premium-badge">✦ {t('sidebar.premiumBadge').replace('✦ ', '')}</div>}
           {editing && (
             <div style={{ marginTop:16, width:'100%' }}>
               <label style={{ fontSize:11, letterSpacing:'1.5px', textTransform:'uppercase', color:'rgba(255,255,255,0.75)', display:'block', marginBottom:8 }}>{t('profile.backgroundColor')}</label>
@@ -105,6 +105,26 @@ function ProfilePage({ user, setUser, wardrobe, history, showToast, onLogout }) 
                     aria-label={`gradient-${i}`}
                   />
                 ))}
+              </div>
+              <label style={{ fontSize:11, letterSpacing:'1.5px', textTransform:'uppercase', color:'rgba(255,255,255,0.75)', display:'block', margin:'16px 0 8px' }}>{t('profile.exclusiveBackgrounds')}</label>
+              <div className="gradient-swatches">
+                {PERK_GRADIENTS.map(p => {
+                  const unlocked = (user?.unlockedPerks || []).includes(p.id);
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      className={`gradient-swatch ${bgColor === p.gradient ? 'selected' : ''}`}
+                      style={{ background: p.gradient, opacity: unlocked ? 1 : 0.35, cursor: unlocked ? 'pointer' : 'not-allowed', position: 'relative' }}
+                      onClick={() => unlocked && setBgColor(p.gradient)}
+                      disabled={!unlocked}
+                      aria-label={p.id}
+                      title={unlocked ? undefined : t('profile.lockedPerkHint')}
+                    >
+                      {!unlocked && <span style={{ position:'absolute', inset:0, display:'flex', alignItems:'center', justifyContent:'center', fontSize:12 }}>🔒</span>}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
