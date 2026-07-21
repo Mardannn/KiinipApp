@@ -1,3 +1,4 @@
+import { useState, useEffect } from 'react';
 import './Sidebar.css';
 import { useLanguage } from '../i18n';
 import { resolveAvatarBackground } from '../utils/avatarGradients';
@@ -28,6 +29,8 @@ const ICONS = {
 
 function Sidebar({ page, setPage, user, onLogout, theme, setTheme }) {
   const { t, lang, setLang } = useLanguage();
+  const [avatarBroken, setAvatarBroken] = useState(false);
+  useEffect(() => { setAvatarBroken(false); }, [user?.avatar]);
 
   const NAV = [
     { id: 'wardrobe', label: t('sidebar.wardrobe') },
@@ -68,8 +71,8 @@ function Sidebar({ page, setPage, user, onLogout, theme, setTheme }) {
       <div className="sidebar-footer">
         {user?.premiumActive && <div className="premium-badge">{t('sidebar.premiumBadge')}</div>}
         <div className="user-mini">
-          {user?.avatar
-            ? <img src={user.avatar} alt="" className="user-mini-avatar" />
+          {user?.avatar && !avatarBroken
+            ? <img src={user.avatar} alt="" className="user-mini-avatar" referrerPolicy="no-referrer" onError={() => setAvatarBroken(true)} />
             : <div className="user-mini-avatar user-mini-avatar-placeholder" style={{ background: resolveAvatarBackground(user?.bg_color, user?.email || user?.name) }}>{(user?.name || user?.email || 'U')[0].toUpperCase()}</div>}
           <div className="user-email">{user?.email}</div>
         </div>
