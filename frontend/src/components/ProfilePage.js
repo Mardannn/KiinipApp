@@ -22,6 +22,8 @@ function ProfilePage({ user, setUser, wardrobe, history, showToast, onLogout }) 
   const [loading, setLoading] = useState(false);
   const [climate, setClimate] = useState(null);
   const [climateLoading, setClimateLoading] = useState(false);
+  const [avatarBroken, setAvatarBroken] = useState(false);
+  useEffect(() => { setAvatarBroken(false); }, [avatar]);
 
   useEffect(() => {
     if (!user?.city) { setClimate(null); return; }
@@ -85,7 +87,9 @@ function ProfilePage({ user, setUser, wardrobe, history, showToast, onLogout }) 
       <div className="profile-layout">
         <div className="profile-card avatar-card" style={{ background: bgColor }}>
           <div className="avatar-wrap">
-            {avatar ? <img src={avatar} className="avatar-img" alt="av" /> : <div className="avatar-placeholder">{(name || user?.email || 'U')[0].toUpperCase()}</div>}
+            {avatar && !avatarBroken
+              ? <img src={avatar} className="avatar-img" alt="av" referrerPolicy="no-referrer" onError={() => setAvatarBroken(true)} />
+              : <div className="avatar-placeholder">{(name || user?.email || 'U')[0].toUpperCase()}</div>}
             {editing && <label className="avatar-edit-btn">📷<input type="file" accept="image/*" style={{ display:'none' }} onChange={handleAvatar} /></label>}
           </div>
           <div style={{ fontSize:11, letterSpacing:'0.5px', color:'rgba(255,255,255,0.8)', marginBottom:6 }}>{user?.email}</div>
